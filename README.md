@@ -328,6 +328,7 @@ If you see "Failed to open audio devices":
 | `-d`, `--devices` | List available audio devices and exit |
 | `-c FILE` | Config file path (default: `radae_headless.conf`) |
 | `-t` | Transmit mode (default is receive mode) |
+| `--v2` | Use the RADE V2 waveform for receive and transmit (default is V1). Not saved to the config file |
 | `--fromradio DEVICE` | Audio input device receiving the RADAE modem signal (RX) |
 | `--tospeaker DEVICE` | Audio output device for decoded speech (RX) |
 | `--frommic DEVICE` | Audio input device for the microphone (TX) |
@@ -559,7 +560,7 @@ Take a wav file off air and produce a demodulated wav file
 
 Usage:
 ```
-rade_demod [-v 0|1|2] <input.wav> <output.wav>
+rade_demod [--v2] [-v 0|1|2] <input.wav> <output.wav>
 ```
 
 ### RADE Modulate: WAV Speech Audio → WAV RADE
@@ -567,7 +568,7 @@ Take a wav file with speech in it and produce a RADE OFDM encoded output wav fil
 
 Usage:
 ```
-rade_modulate [-v 0|1|2] <intput.wav> <output.wav>
+rade_modulate [--v2] [--callsign CALLSIGN] [-v 0|1|2] <intput.wav> <output.wav>
 ```
 
 ### Round trip test
@@ -575,6 +576,15 @@ rade_modulate [-v 0|1|2] <intput.wav> <output.wav>
 ./tools/rade_modulate ../voice.wav rade.wav
 ./tools/rade_demod rade.wav decoded.wav
 play decoded.wav
+```
+
+### RADE V2
+`radae_headless`, `radae_rx`, `radae_tx`, `rade_demod` and `rade_modulate` use the RADE V1
+waveform by default; add `--v2` to use RADE V2. Both ends must use the same waveform, as V1
+and V2 are not compatible. The callsign is not sent or decoded in V2.
+```
+./tools/rade_modulate --v2 ../voice.wav rade.wav
+./tools/rade_demod --v2 rade.wav decoded.wav
 ```
 
 ### Encode: WAV → IQ
@@ -597,6 +607,7 @@ cat tx.iq | \
 usage: radae_rx [options]
   -h, --help           Show this help
   --model_name FILE    Path to model (ignored, uses built-in weights)
+  --v2                 Use the RADE V2 waveform (default: V1)
   -v LEVEL             Verbosity level (0, 1, or 2)
   --no-unsync          Disable automatic unsync
 ```

@@ -46,12 +46,13 @@ void usage(void) {
     fprintf(stderr, "usage: radae_rx [options]\n");
     fprintf(stderr, "  -h, --help              Show this help\n");
     fprintf(stderr, "  --model_name FILE       Path to model (ignored, uses built-in weights)\n");
+    fprintf(stderr, "  --v2                    Use the RADE V2 waveform (default: V1)\n");
     fprintf(stderr, "  -v LEVEL                Verbosity level (0, 1, or 2)\n");
-    fprintf(stderr, "  --disable_unsync SECS   Test mode: disable unsync after SECS seconds (default 0 = disabled)\n");
+    fprintf(stderr, "  --disable_unsync SECS   Test mode: disable unsync after SECS seconds (V1 only, default 0 = disabled)\n");
     fprintf(stderr, "\n");
     fprintf(stderr, "Reads IQ samples from stdin, writes vocoder features to stdout.\n");
     fprintf(stderr, "Input format: complex float32 (interleaved I,Q)\n");
-    fprintf(stderr, "Output format: float32 features, %d values per modem frame\n",
+    fprintf(stderr, "Output format: float32 features, %d values per modem frame (V1)\n",
             RADE_NZMF * RADE_FRAMES_PER_STEP * RADE_NB_TOTAL_FEATURES);
 }
 
@@ -59,12 +60,14 @@ int main(int argc, char *argv[]) {
     int opt;
     char *model_name = "model19_check3/checkpoints/checkpoint_epoch_100.pth";
     int flags = 0;
+    int verbose = 1;
     float disable_unsync = 0.0f;
 
     static struct option long_options[] = {
         {"help",           no_argument,       NULL, 'h'},
         {"model_name",     required_argument, NULL, 'm'},
         {"disable_unsync", required_argument, NULL, 'd'},
+        {"v2",             no_argument,       NULL, '2'},
         {NULL,             0,                 NULL, 0}
     };
 
@@ -77,9 +80,10 @@ int main(int argc, char *argv[]) {
             model_name = optarg;
             break;
         case 'v':
-            if (atoi(optarg) == 0) {
-                flags |= RADE_VERBOSE_0;
-            }
+            verbose = atoi(optarg);
+            break;
+        case '2':
+            flags |= RADE_MODE_V2;
             break;
         case 'd':
             disable_unsync = atof(optarg);
@@ -88,6 +92,16 @@ int main(int argc, char *argv[]) {
             usage();
             return 1;
         }
+    }
+
+    if (verbose == 0) {
+        flags |= RADE_VERBOSE_0;
+    } else if (verbose >= 2 && (flags & RADE_MODE_V2)) {
+        flags |= RADE_VERBOSE_TERSE;   /* V2 is silent unless asked */
+    }
+    if ((flags & RADE_MODE_V2) && disable_unsync > 0.0f) {
+        fprintf(stderr, "Warning: --disable_unsync is not supported with --v2, ignoring\n");
+        disable_unsync = 0.0f;
     }
 
     /* Initialize RADE */
@@ -115,9 +129,10 @@ int main(int argc, char *argv[]) {
     /* Allocate buffers */
     RADE_COMP *rx_in = (RADE_COMP *)malloc(sizeof(RADE_COMP) * nin_max);
     float *features_out = (float *)malloc(sizeof(float) * n_features_out);
-    float *eoo_out = (float *)malloc(sizeof(float) * n_eoo_bits);
+    /* V2 has no EOO bits, so no buffer is needed */
+    float *eoo_out = n_eoo_bits ? (float *)malloc(sizeof(float) * n_eoo_bits) : NULL;
 
-    if (rx_in == NULL || features_out == NULL || eoo_out == NULL) {
+    if (rx_in == NULL || features_out == NULL || (n_eoo_bits && eoo_out == NULL)) {
         fprintf(stderr, "Failed to allocate buffers\n");
         return 1;
     }

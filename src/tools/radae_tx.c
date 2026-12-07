@@ -47,21 +47,24 @@ void usage(void) {
     fprintf(stderr, "usage: radae_tx [options]\n");
     fprintf(stderr, "  -h, --help           Show this help\n");
     fprintf(stderr, "  --model_name FILE    Path to model (ignored, uses built-in weights)\n");
+    fprintf(stderr, "  --v2                 Use the RADE V2 waveform (default: V1)\n");
     fprintf(stderr, "\n");
     fprintf(stderr, "Reads vocoder features from stdin, writes IQ samples to stdout.\n");
-    fprintf(stderr, "Features format: float32, %d values per modem frame\n",
+    fprintf(stderr, "Features format: float32, %d values per modem frame (V1)\n",
             RADE_NZMF * RADE_FRAMES_PER_STEP * RADE_NB_TOTAL_FEATURES);
-    fprintf(stderr, "Output format: complex float32 (interleaved I,Q), %d samples per modem frame\n",
+    fprintf(stderr, "Output format: complex float32 (interleaved I,Q), %d samples per modem frame (V1)\n",
             RADE_NMF);
 }
 
 int main(int argc, char *argv[]) {
     int opt;
     char *model_name = "model19_check3/checkpoints/checkpoint_epoch_100.pth";
+    int flags = 0;
 
     static struct option long_options[] = {
         {"help",       no_argument,       NULL, 'h'},
         {"model_name", required_argument, NULL, 'm'},
+        {"v2",         no_argument,       NULL, '2'},
         {NULL,         0,                 NULL, 0}
     };
 
@@ -73,6 +76,9 @@ int main(int argc, char *argv[]) {
         case 'm':
             model_name = optarg;
             break;
+        case '2':
+            flags |= RADE_MODE_V2;
+            break;
         default:
             usage();
             return 1;
@@ -82,7 +88,7 @@ int main(int argc, char *argv[]) {
     /* Initialize RADE */
     rade_initialize();
 
-    struct rade *r = rade_open(model_name, 0);
+    struct rade *r = rade_open(model_name, flags);
     if (r == NULL) {
         fprintf(stderr, "Failed to open RADE\n");
         return 1;
@@ -92,7 +98,8 @@ int main(int argc, char *argv[]) {
     int n_tx_out = rade_n_tx_out(r);
     int n_eoo_out = rade_n_tx_eoo_out(r);
 
-    FILE *feoo_bits = fopen("eoo_tx.f32","rb");
+    /* V2 has no EOO data channel */
+    FILE *feoo_bits = (flags & RADE_MODE_V2) ? NULL : fopen("eoo_tx.f32","rb");
     if (feoo_bits) {
         int n_eoo_bits = rade_n_eoo_bits(r);
         float eoo_bits[n_eoo_bits];

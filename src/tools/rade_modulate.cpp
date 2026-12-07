@@ -241,8 +241,9 @@ static void usage(void) {
             "  Output WAV: mono 16-bit PCM @ %d Hz (RADE modulated signal)\n\n"
             "options:\n"
             "  -h, --help               Show this help\n"
+            "  --v2                     Use the RADE V2 waveform (default: V1)\n"
             "  -v LEVEL                 Verbosity: 0=quiet  1=normal (default)  2=verbose\n"
-            "  --callsign <CALLSIGN>    Station callsign to encode in the EOO frame\n",
+            "  --callsign <CALLSIGN>    Station callsign to encode in the EOO frame (V1 only)\n",
             RADE_FS_SPEECH, RADE_FS);
 }
 
@@ -250,11 +251,13 @@ static void usage(void) {
 
 int main(int argc, char *argv[]) {
     int verbose = 1;
+    bool use_v2 = false;
     std::string callsign;
     int opt;
     static struct option long_options[] = {
         {"help",     no_argument,       NULL, 'h'},
         {"callsign", required_argument, NULL, 'c'},
+        {"v2",       no_argument,       NULL, '2'},
         {NULL,       0,                 NULL,  0 }
     };
 
@@ -263,6 +266,7 @@ int main(int argc, char *argv[]) {
             case 'h': usage(); return 0;
             case 'v': verbose = atoi(optarg); break;
             case 'c': callsign = optarg; break;
+            case '2': use_v2 = true; break;
             default:  usage(); return 1;
         }
     }
@@ -326,6 +330,7 @@ int main(int argc, char *argv[]) {
     rade_initialize();
 
     int flags = (verbose < 2) ? RADE_VERBOSE_0 : 0;
+    if (use_v2) flags |= RADE_MODE_V2;
     /* model_name is ignored in the nopy build (built-in weights) */
     char *model_name = (char *)"model19_check3/checkpoints/checkpoint_epoch_100.pth";
     struct rade *r = rade_open(model_name, flags);
@@ -344,7 +349,9 @@ int main(int argc, char *argv[]) {
     int frames_per_mf  = n_features_in / RADE_NB_TOTAL_FEATURES;  /* 12 feature frames per modem frame */
 
     /* ------------------------------------------------- encode callsign into EOO bits */
-    if (!callsign.empty()) {
+    if (!callsign.empty() && n_eoo_bits <= 0) {
+        fprintf(stderr, "Warning: RADE V2 does not carry a callsign, ignoring --callsign\n");
+    } else if (!callsign.empty()) {
         std::vector<float> eoo_bits((size_t)n_eoo_bits);
         EooCallsignDecoder enc;
         enc.encode(callsign, eoo_bits.data(), n_eoo_bits);

@@ -263,6 +263,7 @@ void usage(void) {
     fprintf(stderr, "  -d, --devices               List available audio devices and exit\n");
     fprintf(stderr, "  -c FILE                     Config file (default: radae_headless.conf)\n");
     fprintf(stderr, "  -t                          Transmit mode (default: receive mode)\n");
+    fprintf(stderr, "  --v2                        Use the RADE V2 waveform for RX and TX (default: V1)\n");
     fprintf(stderr, "  --fromradio DEVICE    Audio device for radio input\n");
     fprintf(stderr, "  --toradio DEVICE      Audio device for radio output\n");
     fprintf(stderr, "  --frommic DEVICE     Audio device for microphone input\n");
@@ -284,8 +285,9 @@ void usage(void) {
    mode is requested, or the encoder/decoder stops itself (e.g. device
    error) - the caller distinguishes these via g_running / g_mode_request. */
 
-int run_transmit_mode(const Config& config) {
+int run_transmit_mode(const Config& config, bool use_v2) {
     RadaeEncoder encoder;
+    encoder.set_v2(use_v2);   /* must precede open() */
 
     fprintf(stderr, "Opening audio devices...\n");
     if (!encoder.open(config.frommic, config.toradio)) {
@@ -320,8 +322,9 @@ int run_transmit_mode(const Config& config) {
     return 0;
 }
 
-int run_receive_mode(const Config& config) {
+int run_receive_mode(const Config& config, bool use_v2) {
     RadaeDecoder decoder;
+    decoder.set_v2(use_v2);   /* must precede open() */
 
     fprintf(stderr, "Opening audio devices...\n");
     if (!decoder.open(config.fromradio, config.tospeaker)) {
@@ -380,6 +383,7 @@ int main(int argc, char *argv[]) {
     int opt;
     const char* config_file = "radae_headless.conf";
     bool transmit_mode = false;
+    bool use_v2 = false;
     Config config;
     Config overrides;
 
@@ -398,6 +402,7 @@ int main(int argc, char *argv[]) {
         {"frommic",  required_argument, NULL, 'm'},
         {"tospeaker",      required_argument, NULL, 's'},
         {"call",            required_argument, NULL, 'a'},
+        {"v2",              no_argument,       NULL, '2'},
         {NULL,              0,                 NULL, 0}
     };
 
@@ -416,6 +421,9 @@ int main(int argc, char *argv[]) {
             break;
         case 't':
             transmit_mode = true;
+            break;
+        case '2':
+            use_v2 = true;
             break;
         case 'f':
             overrides.fromradio = optarg;
@@ -511,8 +519,10 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    fprintf(stderr, "  Waveform:  %s\n", use_v2 ? "RADEV2" : "RADEV1");
     if (!config.call.empty()) {
-        fprintf(stderr, "  Call:      %s\n", config.call.c_str());
+        fprintf(stderr, "  Call:      %s%s\n", config.call.c_str(),
+                use_v2 ? " (not sent in RADEV2)" : "");
     }
 
     /* Set up signal handlers for graceful shutdown and mode switching */
@@ -539,7 +549,7 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "Starting in TRANSMIT mode\n");
             fprintf(stderr, "  Microphone: %s\n", config.frommic.c_str());
             fprintf(stderr, "  Radio out:  %s\n", config.toradio.c_str());
-            if (run_transmit_mode(config) != 0) {
+            if (run_transmit_mode(config, use_v2) != 0) {
                 result = 1;
                 break;
             }
@@ -552,7 +562,7 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "Starting in RECEIVE mode\n");
             fprintf(stderr, "  Radio in:  %s\n", config.fromradio.c_str());
             fprintf(stderr, "  Speakers:  %s\n", config.tospeaker.c_str());
-            if (run_receive_mode(config) != 0) {
+            if (run_receive_mode(config, use_v2) != 0) {
                 result = 1;
                 break;
             }

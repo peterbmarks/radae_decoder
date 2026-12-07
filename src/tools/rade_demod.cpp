@@ -243,6 +243,7 @@ static void usage(void) {
             "  Output WAV: mono 16-bit PCM @ %d Hz\n\n"
             "options:\n"
             "  -h, --help     Show this help\n"
+            "  --v2           Use the RADE V2 waveform (default: V1)\n"
             "  -v LEVEL       Verbosity: 0=quiet  1=normal (default)  2=verbose\n",
             RADE_FS, RADE_FS_SPEECH);
 }
@@ -251,9 +252,11 @@ static void usage(void) {
 
 int main(int argc, char *argv[]) {
     int verbose = 1;
+    bool use_v2 = false;
     int opt;
     static struct option long_options[] = {
         {"help", no_argument, NULL, 'h'},
+        {"v2",   no_argument, NULL, '2'},
         {NULL,   0,           NULL, 0 }
     };
 
@@ -261,6 +264,7 @@ int main(int argc, char *argv[]) {
         switch (opt) {
             case 'h': usage(); return 0;
             case 'v': verbose = atoi(optarg); break;
+            case '2': use_v2 = true; break;
             default:  usage(); return 1;
         }
     }
@@ -338,6 +342,10 @@ int main(int argc, char *argv[]) {
     rade_initialize();
 
     int flags = (verbose < 2) ? RADE_VERBOSE_0 : 0;
+    if (use_v2) {
+        flags |= RADE_MODE_V2;
+        if (verbose >= 2) flags |= RADE_VERBOSE_TERSE;   /* V2 is silent unless asked */
+    }
     /* model_name is ignored in the nopy build (built-in weights) */
     const char *model_name = "model19_check3/checkpoints/checkpoint_epoch_100.pth";
     struct rade *r = rade_open((char *)model_name, flags);
@@ -354,8 +362,9 @@ int main(int argc, char *argv[]) {
 
     RADE_COMP *rx_buf     = (RADE_COMP *)malloc((size_t)nin_max        * sizeof(RADE_COMP));
     float     *feat_buf   = (float *)   malloc((size_t)n_features_out * sizeof(float));
-    float     *eoo_buf    = (float *)   malloc((size_t)n_eoo_bits      * sizeof(float));
-    if (!rx_buf || !feat_buf || !eoo_buf) {
+    /* V2 has no EOO bits, so no buffer is needed */
+    float     *eoo_buf    = n_eoo_bits ? (float *)malloc((size_t)n_eoo_bits * sizeof(float)) : NULL;
+    if (!rx_buf || !feat_buf || (n_eoo_bits && !eoo_buf)) {
         fprintf(stderr, "rade_demod: malloc failed\n");
         free(iq); free(rx_buf); free(feat_buf); free(eoo_buf);
         rade_close(r); rade_finalize();
@@ -406,7 +415,7 @@ int main(int argc, char *argv[]) {
 
         int has_eoo = 0;
         int n_out   = rade_rx(r, feat_buf, &has_eoo, eoo_buf, rx_buf);
-        if(has_eoo) {
+        if(has_eoo && n_eoo_bits > 0) {   /* V2 EOO carries no callsign */
             std::string callsign;
             if(eooCallsignDecoder.decode(eoo_buf, n_eoo_bits / 2, callsign)) {
                 fprintf(stderr, "Callsign = '%s'\n", callsign.c_str());

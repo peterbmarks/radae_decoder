@@ -9,3 +9,5 @@ build-macos/
 webrx-rade-decode_0.1.0-1_amd64/
 .DS_Store
 *.pyc
+.kdev4/
+radae_decoder.kdev4

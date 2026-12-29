@@ -107,6 +107,7 @@ static void usage(void) {
             "  at %d Hz to stdout.\n\n"
             "options:\n"
             "  -h, --help     Show this help\n"
+            "  --v2           Use the RADE V2 waveform (default: V1)\n"
             "  -v LEVEL       Verbosity: 0=quiet  1=normal (default)  2=verbose\n",
             RADE_FS, RADE_FS);
 }
@@ -118,12 +119,18 @@ int main(int argc, char *argv[]) {
     int opt;
     static struct option long_options[] = {
         {"help", no_argument, NULL, 'h'},
+        {"v2",   no_argument, NULL, '2'},
         {NULL,   0,           NULL, 0 }
     };
+
+    int flags = (verbose < 2) ? RADE_VERBOSE_0 : 0;
 
     while ((opt = getopt_long(argc, argv, "hv:", long_options, NULL)) != -1) {
         switch (opt) {
             case 'h': usage(); return 0;
+            case '2':
+                flags |= RADE_MODE_V2;
+                break;
             case 'v': verbose = atoi(optarg); break;
             default:  usage(); return 1;
         }
@@ -135,7 +142,6 @@ int main(int argc, char *argv[]) {
     /* ---- init RADE receiver ---- */
     rade_initialize();
 
-    int flags = (verbose < 2) ? RADE_VERBOSE_0 : 0;
     char *model_name = "model19_check3/checkpoints/checkpoint_epoch_100.pth";
     struct rade *r = rade_open(model_name, flags);
     if (!r) {
@@ -155,8 +161,11 @@ int main(int argc, char *argv[]) {
     int16_t   *pcm_in   = malloc((size_t)nin_max        * sizeof(int16_t));
     RADE_COMP *iq_buf    = malloc((size_t)nin_max        * sizeof(RADE_COMP));
     float     *feat_buf  = malloc((size_t)n_features_out * sizeof(float));
-    float     *eoo_buf   = malloc((size_t)n_eoo_bits     * sizeof(float));
-    if (!pcm_in || !iq_buf || !feat_buf || !eoo_buf) {
+
+    /* V2 has no EOO bits, so no buffer is needed */
+    float *eoo_buf = n_eoo_bits ? (float *)malloc(sizeof(float) * n_eoo_bits) : NULL;
+
+    if (!pcm_in || !iq_buf || !feat_buf || (n_eoo_bits && !eoo_buf)) {
         fprintf(stderr, "rade_decode: malloc failed\n");
         free(pcm_in); free(iq_buf); free(feat_buf); free(eoo_buf);
         rade_close(r); rade_finalize();
